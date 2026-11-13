@@ -1,6 +1,7 @@
 /// my_list_screen.dart - My Reports (concerns + problems together) / Feedback / Reservations.
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -11,7 +12,19 @@ import '../widgets/common.dart';
 import '../widgets/record_form.dart';
 import '../widgets/skeleton.dart';
 
-const _longText = ['description', 'message', 'purpose', 'additional_info'];
+const _longText = ['description', 'message', 'purpose', 'additional_info', 'admin_response'];
+const _scopeLabels = {'campus': 'Campus services', 'system': 'NEMSAI / application', 'technical': 'Technical issue'};
+
+String _cellText(String key, Object? value) {
+  final text = '${value ?? ''}';
+  return key == 'feedback_scope' ? (_scopeLabels[text] ?? text) : text;
+}
+
+String _roomLabel(Map<String, dynamic> room) {
+  final name = '${room['name'] ?? ''}'.trim();
+  final id = '${room['room_id'] ?? ''}';
+  return name.isEmpty ? id : '$name ($id)';
+}
 
 class MyListScreen extends StatefulWidget {
   const MyListScreen({super.key, required this.kind});
@@ -30,12 +43,38 @@ class _MyListScreenState extends State<MyListScreen> {
   String _recordFilter = 'all'; // all | concern | problem (My Reports only)
   String _formKind = 'report'; // concern | report (My Reports only)
 
+  Map<String, dynamic>? _selectedRoom; // reservations: room chosen from the directory
+  final ScrollController _scroll = ScrollController();
+  Timer? _timer;
+
   bool get _combined => widget.kind == 'reports';
 
   @override
   void initState() {
     super.initState();
     _load();
+    // My Reports and Feedback refresh by themselves so admin updates show up (like the website)
+    if (_combined || widget.kind == 'feedback') {
+      _timer = Timer.periodic(const Duration(seconds: 30), (_) => _load());
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _reserveRoom(Map<String, dynamic> room) {
+    setState(() {
+      _selectedRoom = room;
+      _open = true;
+      _result = null;
+    });
+    if (_scroll.hasClients) {
+      _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
   }
 
   Future<void> _load() async {
@@ -106,6 +145,7 @@ class _MyListScreenState extends State<MyListScreen> {
       setState(() {
         _open = false;
         _result = null;
+        _selectedRoom = null;
       });
     });
   }
@@ -141,7 +181,7 @@ class _MyListScreenState extends State<MyListScreen> {
   Widget build(BuildContext context) {
     final d = _data;
     final spec = d == null ? null : Map<String, dynamic>.from(d['spec'] as Map);
-    final title = spec?['title'] as String? ?? _fallbackTitle(widget.kind);
+    final title = widget.kind == 'feedback' ? 'Feedback & Suggestions' : (spec?['title'] as String? ?? _fallbackTitle(widget.kind));
 
     Widget body;
     if (_error.isNotEmpty && d == null) {
@@ -191,14 +231,18 @@ class _MyListScreenState extends State<MyListScreen> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
+        controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
-          PageTitle('${spec['title']}', intro: '${spec['intro']}'),
+          PageTitle(widget.kind == 'feedback' ? 'Feedback & Suggestions' : '${spec['title']}',
+              intro: widget.kind == 'feedback'
+                  ? 'Share campus feedback, suggest improvements, or report an issue with NEMSAI or the app.'
+                  : '${spec['intro']}'),
           FilledButton.icon(
             onPressed: () => setState(() => _open = !_open),
             icon: Icon(_open ? Icons.close : Icons.add),
-            label: Text(_open ? 'Close form' : (_combined ? 'New report' : 'New $form')),
+            label: Text(_open ? 'Close form' : (_combined ? 'New report' : (widget.kind == 'feedback' ? 'New feedback or suggestion' : 'New $form'))),
           ),
           if (_open) ...[
             const SizedBox(height: 14),
@@ -221,7 +265,27 @@ class _MyListScreenState extends State<MyListScreen> {
                   ),
                   const SizedBox(height: 14),
                 ],
-                RecordForm(key: ValueKey(form), kind: form, onSuccess: _done),
+                if (_selectedRoom != null && widget.kind == 'reservations')
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text.rich(TextSpan(
+                      text: 'Selected room: ',
+                      style: const TextStyle(color: C.muted, fontSize: 13),
+                      children: [
+                        TextSpan(
+                            text: _roomLabel(_selectedRoom!),
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: C.ink)),
+                      ],
+                    )),
+                  ),
+                RecordForm(
+                  key: ValueKey('$form-${_selectedRoom?['id'] ?? 'none'}'),
+                  kind: form,
+                  prefill: (widget.kind == 'reservations' && _selectedRoom != null)
+                      ? {'facility': _roomLabel(_selectedRoom!)}
+                      : null,
+                  onSuccess: _done,
+                ),
                 if (_result != null) ...[
                   const SizedBox(height: 12),
                   SuccessCard(result: _result!),
@@ -230,6 +294,10 @@ class _MyListScreenState extends State<MyListScreen> {
                 ],
               ]),
             ),
+          ],
+          if (widget.kind == 'reservations') ...[
+            const SizedBox(height: 14),
+            _RoomDirectory(onReserve: _reserveRoom),
           ],
           const SizedBox(height: 22),
           const Text('Your submissions',
@@ -279,6 +347,52 @@ class _MyListScreenState extends State<MyListScreen> {
     );
   }
 
+  /// Pending -> Under review -> In progress -> Resolved (or Rejected), like the website.
+  Widget _progress(String status) {
+    final s = status.trim().toLowerCase();
+    if (s == 'rejected') {
+      return const Row(children: [
+        Icon(Icons.cancel_outlined, color: C.error, size: 18),
+        SizedBox(width: 6),
+        Text('Rejected', style: TextStyle(color: C.error, fontWeight: FontWeight.w700)),
+      ]);
+    }
+    const steps = ['Pending', 'Under review', 'In progress', 'Resolved'];
+    final current = s == 'resolved' ? 3 : (s == 'in progress' ? 2 : (s == 'under review' ? 1 : 0));
+    return Row(children: [
+      for (var i = 0; i < steps.length; i++)
+        Expanded(
+          child: Column(children: [
+            Row(children: [
+              Expanded(
+                  child: Container(
+                      height: 3, color: i == 0 ? Colors.transparent : (i <= current ? C.blue : C.line))),
+              Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i <= current ? C.blue : Colors.white,
+                  border: Border.all(color: i <= current ? C.blue : C.line, width: 2),
+                ),
+              ),
+              Expanded(
+                  child: Container(
+                      height: 3,
+                      color: i == steps.length - 1 ? Colors.transparent : (i < current ? C.blue : C.line))),
+            ]),
+            const SizedBox(height: 4),
+            Text(steps[i],
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 10.5,
+                    color: i <= current ? C.blueDeep : C.muted,
+                    fontWeight: i == current ? FontWeight.w700 : FontWeight.w500)),
+          ]),
+        ),
+    ]);
+  }
+
   Widget _recordCard(Map<String, dynamic> r, List<List<String>> columns, bool hasImage, bool hasPdf) {
     final status = columns.where((c) => c.length > 1 && c[1] == 'status').isEmpty ? null : '${r['status'] ?? ''}';
     final image = '${r['image_filename'] ?? ''}';
@@ -313,11 +427,31 @@ class _MyListScreenState extends State<MyListScreen> {
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SizedBox(width: 104, child: Text(c[0], style: const TextStyle(color: C.muted, fontSize: 13))),
                 Expanded(
-                  child: Text('${r[c[1]]}',
+                  child: Text(_cellText(c[1], r[c[1]]),
                       style: TextStyle(fontSize: _longText.contains(c[1]) ? 13.5 : 14.5, height: 1.35)),
                 ),
               ]),
             ),
+        if (r['record_kind'] != null) ...[
+          const SizedBox(height: 8),
+          _progress(status ?? 'Pending'),
+        ],
+        if ('${r['admin_feedback'] ?? ''}'.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: '${r['status']}'.toLowerCase() == 'rejected' ? const Color(0xFFFBE0E2) : const Color(0xFFEDF4FA),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text.rich(TextSpan(
+              text: 'Admin update: ',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              children: [TextSpan(text: '${r['admin_feedback']}', style: const TextStyle(fontWeight: FontWeight.w400))],
+            )),
+          ),
+        ],
         if ((hasImage && image.isNotEmpty) || hasPdf) ...[
           const SizedBox(height: 6),
           Wrap(spacing: 8, children: [
@@ -335,6 +469,202 @@ class _MyListScreenState extends State<MyListScreen> {
               ),
           ]),
         ],
+      ]),
+    );
+  }
+}
+
+
+/// Instructors: browse the campus rooms and pick one for a reservation (port of RoomDirectory in MyList.jsx).
+class _RoomDirectory extends StatefulWidget {
+  const _RoomDirectory({required this.onReserve});
+  final void Function(Map<String, dynamic> room) onReserve;
+
+  @override
+  State<_RoomDirectory> createState() => _RoomDirectoryState();
+}
+
+class _RoomDirectoryState extends State<_RoomDirectory> {
+  List<Map<String, dynamic>>? _rooms;
+  List<Map<String, String>> _departments = const [];
+  List<Map<String, String>> _buildings = const [];
+  String _error = '';
+  String _department = '';
+  String _building = '';
+  String _availability = '';
+  int _limit = 15;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  List<Map<String, String>> _options(Object? raw) => ((raw as List?) ?? const []).map((e) {
+        final m = Map<String, dynamic>.from(e as Map);
+        return {'value': '${m['value'] ?? ''}', 'label': '${m['label'] ?? m['value'] ?? ''}'};
+      }).toList();
+
+  Future<void> _load() async {
+    try {
+      final d = await api.get('/api/rooms');
+      if (!mounted) return;
+      setState(() {
+        _rooms = ((d['rows'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _departments = _options(d['department_options']);
+        _buildings = _options(d['building_options']);
+        _error = '';
+      });
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  ({Color bg, Color fg}) _statusColors(String status) {
+    final s = status.trim().toLowerCase();
+    if (s == 'available') return (bg: const Color(0xFFDFF3E1), fg: const Color(0xFF1E6B2A));
+    if (s == 'not available') return (bg: const Color(0xFFFBE0E2), fg: C.error);
+    if (s == 'in use') return (bg: const Color(0xFFE3EDF5), fg: const Color(0xFF234F75));
+    return (bg: const Color(0xFFEDF3F8), fg: const Color(0xFF3C5D78));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rooms = _rooms;
+    final visible = (rooms ?? const <Map<String, dynamic>>[])
+        .where((r) =>
+            (_department.isEmpty || r['department'] == _department) &&
+            (_building.isEmpty || r['building'] == _building) &&
+            (_availability.isEmpty || r['status'] == _availability))
+        .toList();
+
+    Widget dropdown(String label, String value, List<DropdownMenuItem<String>> items, void Function(String) onChanged) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: DropdownButtonFormField<String>(
+            value: value,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: label),
+            items: items,
+            onChanged: (v) => setState(() {
+              onChanged(v ?? '');
+              _limit = 15;
+            }),
+          ),
+        );
+
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Browse rooms',
+            style: TextStyle(fontFamily: serif, fontSize: 19, fontWeight: FontWeight.w700, color: C.blueDeep)),
+        const SizedBox(height: 2),
+        const Text('View room details and choose a room to include in your reservation request.',
+            style: TextStyle(color: C.muted, fontSize: 13)),
+        const SizedBox(height: 12),
+        dropdown('Department', _department, [
+          const DropdownMenuItem(value: '', child: Text('All departments')),
+          for (final o in _departments) DropdownMenuItem(value: o['value']!, child: Text(o['label']!, overflow: TextOverflow.ellipsis)),
+        ], (v) => _department = v),
+        dropdown('Building', _building, [
+          const DropdownMenuItem(value: '', child: Text('All buildings')),
+          for (final o in _buildings) DropdownMenuItem(value: o['value']!, child: Text(o['label']!, overflow: TextOverflow.ellipsis)),
+        ], (v) => _building = v),
+        dropdown('Availability', _availability, const [
+          DropdownMenuItem(value: '', child: Text('All statuses')),
+          DropdownMenuItem(value: 'Available', child: Text('Available')),
+          DropdownMenuItem(value: 'In Use', child: Text('In Use')),
+          DropdownMenuItem(value: 'Under Maintenance', child: Text('Under Maintenance')),
+          DropdownMenuItem(value: 'Not Available', child: Text('Not Available')),
+        ], (v) => _availability = v),
+        if (rooms != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text('${visible.length} of ${rooms.length} rooms', style: const TextStyle(color: C.muted, fontSize: 13)),
+          ),
+        if (_error.isNotEmpty)
+          Message(_error, isError: true)
+        else if (rooms == null)
+          const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+        else if (visible.isEmpty)
+          const Text('No rooms match those filters.', style: TextStyle(color: C.muted))
+        else ...[
+          for (final room in visible.take(_limit)) ...[
+            _roomCard(room),
+            const SizedBox(height: 8),
+          ],
+          if (visible.length > _limit)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => setState(() => _limit += 15),
+                child: Text('Show more (${visible.length - _limit} left)'),
+              ),
+            ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _roomCard(Map<String, dynamic> room) {
+    final status = '${room['status'] ?? ''}';
+    final colors = _statusColors(status);
+    final place = [room['building'], room['department']].where((e) => '${e ?? ''}'.isNotEmpty).join(' · ');
+    final details = <MapEntry<String, String>>[
+      if ('${room['room_type'] ?? ''}'.isNotEmpty) MapEntry('Type', '${room['room_type']}'),
+      if ('${room['capacity'] ?? ''}'.isNotEmpty) MapEntry('Capacity', '${room['capacity']}'),
+      if ('${room['equipment'] ?? ''}'.isNotEmpty) MapEntry('Equipment', '${room['equipment']}'),
+      if (status.isNotEmpty) MapEntry('Availability', status),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: C.blueSoft,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: C.line),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${(room['name'] ?? '').toString().isEmpty ? room['room_id'] : room['name']}',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: C.blueDeep)),
+              Text('${room['room_id'] ?? ''}', style: const TextStyle(color: C.muted, fontSize: 12.5)),
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(color: colors.bg, borderRadius: BorderRadius.circular(999)),
+            child: Text(status.isEmpty ? 'Availability not set' : status,
+                style: TextStyle(color: colors.fg, fontWeight: FontWeight.w700, fontSize: 12)),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Text(place.isEmpty ? 'Location not listed' : place, style: const TextStyle(fontSize: 13.5)),
+        if (details.isNotEmpty)
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('View room details',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: C.blue)),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final e in details)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Text.rich(TextSpan(
+                      text: '${e.key}: ',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                      children: [TextSpan(text: e.value, style: const TextStyle(fontWeight: FontWeight.w400))],
+                    )),
+                  ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 4),
+        FilledButton.tonal(onPressed: () => widget.onReserve(room), child: const Text('Reserve this room')),
       ]),
     );
   }

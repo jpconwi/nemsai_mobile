@@ -85,7 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Icons.chat_bubble_outline, Color(0xFF28699E), wide: true),
       const _Tile('/reports', 'My Reports', 'Submit and track concerns or problems.', Icons.description_outlined,
           Color(0xFF0F6B6B), track: true, countKeys: ['concerns', 'reports']),
-      const _Tile('/feedback', 'Feedback', 'Share your thoughts about a campus area.', Icons.rate_review_outlined,
+      const _Tile('/feedback', 'Feedback & Suggestions', 'Share campus feedback, suggest improvements, or report an app issue.', Icons.rate_review_outlined,
           Color(0xFF287FCB)),
       if (instructor) ...const [
         _Tile('/reservations', 'Reservations', 'Request a room or facility.', Icons.event_available_outlined,

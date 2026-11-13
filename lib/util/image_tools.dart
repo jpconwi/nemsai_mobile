@@ -112,6 +112,33 @@ String _shrinkJob(Map<String, Object?> a) {
 Future<String> shrinkToJpeg(String src, String dst) =>
     compute(_shrinkJob, <String, Object?>{'src': src, 'dst': dst});
 
+String _smallJob(Map<String, Object?> a) {
+  final bytes = File(a['src']! as String).readAsBytesSync();
+  var image = img.decodeImage(bytes);
+  if (image == null) throw const FormatException('decode failed');
+  image = img.bakeOrientation(image);
+  const maxSide = 1400; // plenty to read printed text, and a few times smaller to upload
+  if (math.max(image.width, image.height) > maxSide) {
+    image = image.width >= image.height
+        ? img.copyResize(image, width: maxSide)
+        : img.copyResize(image, height: maxSide);
+  }
+  File(a['dst']! as String).writeAsBytesSync(img.encodeJpg(image, quality: 80));
+  return a['dst']! as String;
+}
+
+/// A smaller copy for the AI "read my name and ID" step, so it uploads and reads faster.
+/// The full-size scan is still what gets submitted. Falls back to the original if it cannot be resized.
+Future<UploadFile> toExtractionUpload(File file, String baseName) async {
+  try {
+    final out = '${Directory.systemTemp.path}/$baseName-small-${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final path = await compute(_smallJob, <String, Object?>{'src': file.path, 'dst': out});
+    return UploadFile(path, filename: '$baseName.jpg');
+  } catch (_) {
+    return toUpload(file, baseName);
+  }
+}
+
 /// Rough quality check on a small grayscale copy: too dark, glare, blur (Laplacian variance).
 /// Same thresholds as the website's scanner.
 List<String> _qualityJob(String path) {

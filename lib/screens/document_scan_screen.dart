@@ -124,7 +124,7 @@ class _DocumentScanScreenState extends State<DocumentScanScreen>
       final cams = await availableCameras();
       if (cams.isEmpty) return _fail('No camera was found on this phone. Upload a photo instead.');
       final cam = cams.firstWhere((c) => c.lensDirection == CameraLensDirection.back, orElse: () => cams.first);
-      final c = CameraController(cam, ResolutionPreset.high,
+      final c = CameraController(cam, ResolutionPreset.veryHigh,
           enableAudio: false, imageFormatGroup: ImageFormatGroup.yuv420);
       await c.initialize();
       try {

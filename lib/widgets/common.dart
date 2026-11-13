@@ -171,7 +171,7 @@ Map<String, _Dest> _destinations() => {
       '/notifications': (label: 'Notifications', icon: Icons.notifications_none, page: () => const NotificationsScreen()),
       '/ai': (label: 'NEMSAI Assistant', icon: Icons.chat_bubble_outline, page: () => const ChatScreen()),
       '/reports': (label: 'My Reports', icon: Icons.description_outlined, page: () => const MyListScreen(kind: 'reports')),
-      '/feedback': (label: 'Feedback', icon: Icons.rate_review_outlined, page: () => const MyListScreen(kind: 'feedback')),
+      '/feedback': (label: 'Feedback & Suggestions', icon: Icons.rate_review_outlined, page: () => const MyListScreen(kind: 'feedback')),
       '/reservations': (label: 'Reservations', icon: Icons.event_available_outlined, page: () => const MyListScreen(kind: 'reservations')),
       '/faculty': (label: 'Faculty Availability', icon: Icons.school_outlined, page: () => const FacultyScreen()),
       '/profile': (label: 'Profile', icon: Icons.person_outline, page: () => const ProfileScreen()),
@@ -197,6 +197,326 @@ void goTo(BuildContext context, String path) {
   nav.pushAndRemoveUntil(MaterialPageRoute<void>(builder: (_) => dest.page()), (r) => r.isFirst);
 }
 
+/// Lets the drawer's "New chat" button reset the chat screen when it is already open.
+final ValueNotifier<int> newChatSignal = ValueNotifier<int>(0);
+
+String _initials(String name) {
+  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return '?';
+  final first = parts.first[0];
+  final last = parts.length > 1 ? parts.last[0] : '';
+  return (first + last).toUpperCase();
+}
+
+String _roleLabel(String? role) => (role ?? '').replaceAll('_', ' ').toUpperCase();
+
+/// Chat actions started from the side menu (the open chat screen listens to these).
+final ValueNotifier<int?> openChatSignal = ValueNotifier<int?>(null);
+final ValueNotifier<int?> deletedChatSignal = ValueNotifier<int?>(null);
+
+/// Side menu, laid out like the website's sidebar: New chat, Menu, My records, Account,
+/// Recent chats, then the signed-in user and Logout.
+class _AppDrawer extends StatelessWidget {
+  const _AppDrawer({required this.current});
+  final String current; // path of the open screen, highlighted in the list
+
+  static const _label = Color(0xFFBFD6EE);
+  static const _idle = Color(0xFFE6F0FA);
+
+  List<(String, List<String>)> _sections(String? role) {
+    final instructor = role == 'instructor';
+    return [
+      ('Menu', ['/', '/notifications', '/ai']),
+      ('My records', ['/reports', if (instructor) '/faculty', '/feedback', if (instructor) '/reservations']),
+      ('Account', ['/profile']),
+    ];
+  }
+
+  Widget _heading(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+        child: Text(text, style: const TextStyle(color: _label, fontSize: 12, fontWeight: FontWeight.w700)),
+      );
+
+  Widget _item(BuildContext context, String path, _Dest dest) {
+    final active = path == current;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      child: Material(
+        color: active ? Colors.white : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            Navigator.of(context).pop(); // close the drawer
+            if (path != current) goTo(context, path);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+            child: Row(children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: active ? C.blueSoft : const Color(0x26FFFFFF),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(dest.icon, size: 19, color: active ? C.blueDeep : _idle),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(dest.label,
+                    style: TextStyle(
+                        color: active ? C.blueDeep : _idle,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                        fontSize: 14.5)),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<AuthState>().user;
+    final dests = _destinations();
+    return Drawer(
+      backgroundColor: C.blueDeep,
+      child: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
+            child: Row(children: [
+              const AppLogo(size: 40),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('NEMSAI',
+                      style: TextStyle(color: Colors.white, fontFamily: serif, fontWeight: FontWeight.w700, fontSize: 18)),
+                  Text('NEMSU Tandag', style: TextStyle(color: Color(0xFFBFE4FF), fontSize: 12.5)),
+                ]),
+              ),
+              IconButton(
+                icon: const Icon(Icons.chevron_left, color: _idle),
+                tooltip: 'Close menu',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF3B7FD0),
+                  foregroundColor: Colors.white,
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  if (current == '/ai') {
+                    newChatSignal.value++;
+                  } else {
+                    goTo(context, '/ai');
+                  }
+                },
+                icon: const Icon(Icons.add, size: 22),
+                label: const Text('New chat', style: TextStyle(fontSize: 16)),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.only(bottom: 8), children: [
+              for (final section in _sections(user?.role)) ...[
+                _heading(section.$1),
+                for (final path in section.$2)
+                  if (dests[path] != null) _item(context, path, dests[path]!),
+              ],
+              const Padding(
+                padding: EdgeInsets.fromLTRB(14, 12, 14, 0),
+                child: Divider(color: Colors.white24, height: 1),
+              ),
+              _heading('Recent chats'),
+              _RecentChats(current: current, onClose: () => Navigator.of(context).pop()),
+            ]),
+          ),
+          if (user != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
+              child: Material(
+                color: Colors.white12,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(children: [
+                    CircleAvatar(
+                      radius: 19,
+                      backgroundColor: Colors.white,
+                      child: Text(_initials(user.name),
+                          style: const TextStyle(color: C.blueDeep, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(user.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                        Text(user.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Color(0xFFBFE4FF), fontSize: 11.5)),
+                        if (user.role != null)
+                          Container(
+                            margin: const EdgeInsets.only(top: 4),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
+                            child: Text(_roleLabel(user.role),
+                                style: const TextStyle(
+                                    color: C.blueDeep, fontWeight: FontWeight.w800, fontSize: 10, letterSpacing: 0.4)),
+                          ),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () async {
+                Navigator.of(context).pop();
+                await context.read<AuthState>().logout();
+              },
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                child: Row(children: [
+                  Icon(Icons.logout, size: 20, color: _idle),
+                  SizedBox(width: 14),
+                  Text('Logout', style: TextStyle(color: _idle, fontWeight: FontWeight.w600, fontSize: 14.5)),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// "Recent chats" box in the side menu (saved chats are deleted automatically after a few days).
+class _RecentChats extends StatefulWidget {
+  const _RecentChats({required this.current, required this.onClose});
+  final String current;
+  final VoidCallback onClose;
+
+  @override
+  State<_RecentChats> createState() => _RecentChatsState();
+}
+
+class _RecentChatsState extends State<_RecentChats> {
+  List<Map<String, dynamic>>? _chats;
+  bool _failed = false;
+  int _keepDays = 3;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await api.get('/api/chats');
+      if (!mounted) return;
+      setState(() {
+        _chats = ((d['chats'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        _keepDays = (d['keep_days'] as num?)?.toInt() ?? 3;
+      });
+    } on ApiError {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  Future<void> _delete(int id) async {
+    try {
+      await api.delete('/api/chats/$id');
+    } on ApiError {/* already gone */}
+    if (!mounted) return;
+    setState(() => _chats?.removeWhere((c) => c['id'] == id));
+    deletedChatSignal.value = id;
+  }
+
+  void _open(int id) {
+    widget.onClose();
+    openChatSignal.value = id;
+    if (widget.current != '/ai') goTo(context, '/ai');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chats = _chats;
+    const idle = _AppDrawer._idle;
+    final Widget content;
+    if (chats == null && !_failed) {
+      content = const Center(
+        child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70)),
+      );
+    } else if (chats == null || chats.isEmpty) {
+      content = Column(children: [
+        const Icon(Icons.chat_bubble_outline, size: 16, color: idle),
+        const SizedBox(height: 6),
+        Text(_failed ? 'Could not load your chats.' : 'No saved chats yet.\nAsk something and it shows up here.',
+            textAlign: TextAlign.center, style: const TextStyle(color: idle, fontSize: 13, height: 1.4)),
+      ]);
+    } else {
+      content = Column(children: [
+        for (final c in chats.take(8))
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => _open((c['id'] as num).toInt()),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Row(children: [
+                Expanded(
+                  child: Text('${c['title']}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13.5)),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, size: 17, color: idle),
+                  tooltip: 'Delete chat',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _delete((c['id'] as num).toInt()),
+                ),
+              ]),
+            ),
+          ),
+      ]);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          decoration: BoxDecoration(border: Border.all(color: Colors.white24), borderRadius: BorderRadius.circular(12)),
+          child: content,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+          child: Text('Chats are deleted automatically after $_keepDays days.',
+              style: const TextStyle(color: _AppDrawer._label, fontSize: 12.5)),
+        ),
+      ]),
+    );
+  }
+}
+
 class AppScaffold extends StatelessWidget {
   const AppScaffold({
     super.key,
@@ -216,70 +536,29 @@ class AppScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthState>();
     final user = auth.user;
-    final dests = _destinations();
     return Scaffold(
       resizeToAvoidBottomInset: resizeForKeyboard,
-      appBar: AppBar(title: Text(title), actions: actions),
-      drawer: Drawer(
-        backgroundColor: C.blueDeep,
-        child: SafeArea(
-          child: Column(children: [
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          ...?actions,
+          if (user != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Row(children: [
-                const AppLogo(size: 44),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('NEMSAI',
-                        style: TextStyle(color: Colors.white, fontFamily: serif, fontWeight: FontWeight.w700, fontSize: 18)),
-                    Text(user?.role == null ? '' : '${user!.role![0].toUpperCase()}${user.role!.substring(1)}',
-                        style: const TextStyle(color: Color(0xFFBFE4FF), fontSize: 13)),
-                  ]),
-                ),
-              ]),
-            ),
-            if (user != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('${user.name}\n${user.email}',
-                      style: const TextStyle(color: Color(0xFFCFE6FA), fontSize: 12.5, height: 1.35)),
+              padding: const EdgeInsets.only(right: 12, left: 4),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => goTo(context, '/profile'),
+                child: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: Colors.white24,
+                  child: Text(_initials(user.name),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
                 ),
               ),
-            const Divider(color: Colors.white24, height: 1),
-            Expanded(
-              child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
-                for (final path in navFor(user?.role))
-                  if (dests[path] != null)
-                    ListTile(
-                      leading: Icon(dests[path]!.icon, color: path == current ? const Color(0xFF9BD3FF) : const Color(0xFFCFE6FA)),
-                      title: Text(dests[path]!.label,
-                          style: TextStyle(
-                              color: path == current ? Colors.white : const Color(0xFFCFE6FA),
-                              fontWeight: path == current ? FontWeight.w700 : FontWeight.w500)),
-                      selected: path == current,
-                      selectedTileColor: Colors.white10,
-                      onTap: () {
-                        Navigator.of(context).pop(); // close the drawer
-                        if (path != current) goTo(context, path);
-                      },
-                    ),
-              ]),
             ),
-            const Divider(color: Colors.white24, height: 1),
-            ListTile(
-              leading: const Icon(Icons.logout, color: Color(0xFFCFE6FA)),
-              title: const Text('Sign out', style: TextStyle(color: Color(0xFFCFE6FA))),
-              onTap: () async {
-                Navigator.of(context).pop();
-                await context.read<AuthState>().logout();
-              },
-            ),
-          ]),
-        ),
+        ],
       ),
+      drawer: _AppDrawer(current: current),
       body: Column(children: [
         const SlowServerBanner(),
         Expanded(child: body),

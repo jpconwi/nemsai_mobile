@@ -20,6 +20,8 @@ class AnnouncementCard extends StatelessWidget {
     final category = '${item['category'] ?? ''}';
     final start = '${item['start_date'] ?? ''}';
     final end = '${item['end_date'] ?? ''}';
+    final byName = '${item['created_by_name'] ?? ''}'.trim();
+    final postedBy = byName.isEmpty ? 'Administration' : byName;
     final dates = [if (start.isNotEmpty) 'Date: $start', if (end.isNotEmpty) 'Until: $end'].join(' · ');
     return Panel(
       padding: const EdgeInsets.all(14),
@@ -45,6 +47,11 @@ class AnnouncementCard extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Text(dates, style: const TextStyle(color: C.muted, fontSize: 12.5)),
           ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('Posted by $postedBy (${item['created_by_role'] == 'super_admin' ? 'Super Admin' : 'Admin'})',
+              style: const TextStyle(color: C.muted, fontSize: 12.5)),
+        ),
       ]),
     );
   }

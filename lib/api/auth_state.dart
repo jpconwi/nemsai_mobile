@@ -45,9 +45,10 @@ class AppUser {
 
 /// Personal-Gmail person who still has to register (student / instructor form).
 class PendingRegistration {
-  PendingRegistration(this.email, this.googleName);
+  PendingRegistration(this.email, this.googleName, {this.nemsu = false});
   final String email;
   final String googleName;
+  final bool nemsu; // true = NEMSU account setup (selfie), false = personal Gmail registration
 }
 
 class Flash {
@@ -197,6 +198,14 @@ class AuthState extends ChangeNotifier with WidgetsBindingObserver {
       final d = await api.post('/api/auth/mobile/google',
           json: {'id_token': idToken, 'purpose': 'register'});
 
+      if (d['status'] == 'nemsu_registration_required') {
+        pending = PendingRegistration(
+            (d['email'] ?? account.email) as String, (d['google_name'] ?? account.displayName ?? '') as String,
+            nemsu: true);
+        flash = null;
+        notifyListeners();
+        return null;
+      }
       if (d['status'] == 'registration_required') {
         pending = PendingRegistration(
             (d['email'] ?? account.email) as String, (d['google_name'] ?? account.displayName ?? '') as String);
@@ -230,7 +239,7 @@ class AuthState extends ChangeNotifier with WidgetsBindingObserver {
     if (c.contains('network_error') || c.contains('7:')) {
       return 'No internet connection. Please check your network.';
     }
-    if (c.contains('10') || c.contains('12500') || c.contains('DEVELOPER_ERROR')) {
+    if (c.contains('ApiException: 10') || c.contains('12500') || c.contains('DEVELOPER_ERROR')) {
       return 'Google sign-in is not set up for this build yet (OAuth client / SHA-1 mismatch). '
           'Please contact the administrator.';
     }
@@ -245,6 +254,31 @@ class AuthState extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {}
     final auth = await acc?.authentication;
     return auth?.idToken;
+  }
+
+  /// NEMSU account setup: sends the name, role and selfie, then signs in right away.
+  Future<String?> registerNemsu({required String fullName, required String role, required UploadFile selfie}) async {
+    try {
+      final idToken = await freshIdToken();
+      if (idToken == null) return 'Your Google sign-in expired. Go back and sign in again.';
+      final form = await api.buildForm(
+        {'id_token': idToken, 'full_name': fullName, 'role': role, 'face_photo_consent': 'true'},
+        files: {'face_photo_front': selfie},
+      );
+      final d = await api.postForm('/api/auth/mobile/register/nemsu', form);
+      final token = d['token'] as String?;
+      if (token == null) return 'Registration could not be completed. Please try again.';
+      api.token = token;
+      try {
+        await _storage.write(key: _tokenKey, value: token);
+      } catch (_) {}
+      pending = null;
+      flash = null;
+      await refresh();
+      return user == null ? 'Sign-in failed. Please try again.' : null;
+    } on ApiError catch (e) {
+      return e.status == 401 ? 'Your Google sign-in expired. Go back and sign in again.' : e.message;
+    }
   }
 
   void cancelRegistration() {

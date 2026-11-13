@@ -14,6 +14,7 @@ import '../util/image_tools.dart';
 import '../widgets/common.dart';
 import '../widgets/id_scanner_slot.dart';
 import '../widgets/registration_help.dart';
+import '../widgets/selfie_capture.dart';
 import 'document_scan_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -30,6 +31,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String _docType = 'school_id'; // school_id | cor
   File? _idFront, _idBack, _cor;
   bool _consent = false;
+  File? _selfie;
+  bool _faceConsent = false;
   bool _extracting = false;
   String _extractionMessage = '';
   int _extractionRequest = 0;
@@ -53,15 +56,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _submit() async {
-    if (_extracting) return setState(() => _error = 'Wait for document reading to finish, or enter the values manually.');
+    if (_extracting) {
+      // do not make people wait for the AI reading: use what is in the fields now
+      _extractionRequest++;
+      _extracting = false;
+    }
     final auth = context.read<AuthState>();
     setState(() => _error = '');
     final name = _fullName.text.trim();
     final idNo = _idNumber.text.trim();
     if (name.length < 3) return setState(() => _error = 'Enter your full name.');
 
-    final fields = <String, String>{'full_name': name};
-    final files = <String, UploadFile?>{};
+    if (_selfie == null) return setState(() => _error = 'Take the front-facing selfie before submitting.');
+    if (!_faceConsent) return setState(() => _error = 'Consent is required to store your selfie for administrator face review.');
+
+    final fields = <String, String>{'full_name': name, 'face_photo_consent': 'true'};
+    final files = <String, UploadFile?>{'face_photo_front': toUpload(_selfie!, 'face-front')};
     final String endpoint;
 
     if (_type == 'instructor') {
@@ -124,7 +134,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (idToken == null) throw ApiError(401, 'Your Google sign-in expired. Go back and sign in again.');
       final form = await api.buildForm(
         {'id_token': idToken, 'consent': 'true'},
-        files: {'scan_document': toUpload(file, 'student-document')},
+        files: {'scan_document': await toExtractionUpload(file, 'student-document')},
       );
       final result = await api.postForm('/api/auth/mobile/register/extract-student-info', form);
       if (!mounted || request != _extractionRequest) return;
@@ -370,12 +380,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
           decoration: const InputDecoration(labelText: 'Student ID number', counterText: ''),
         ),
       ],
+      const SizedBox(height: 18),
+      SelfieCapture(
+        file: _selfie,
+        consent: _faceConsent,
+        disabled: _busy,
+        onConsentChanged: (v) => setState(() => _faceConsent = v),
+        onChanged: (f) => setState(() => _selfie = f),
+      ),
       const SizedBox(height: 14),
       SizedBox(
         width: double.infinity,
         child: FilledButton(
-          onPressed: _busy || _extracting ? null : _submit,
-          child: Text(_busy ? 'Submitting...' : _extracting ? 'Reading document...' : 'Submit registration'),
+          onPressed: _busy ? null : _submit,
+          child: Text(_busy ? 'Submitting...' : 'Submit registration'),
         ),
       ),
       const SizedBox(height: 6),

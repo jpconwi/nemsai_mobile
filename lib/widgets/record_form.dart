@@ -15,13 +15,14 @@ import '../config.dart';
 import '../theme.dart';
 import '../util/image_tools.dart';
 import 'common.dart';
-import 'voice_input_button.dart';
 
 const _concernTypes = ['Equipment', 'Electrical', 'Plumbing', 'Furniture', 'Building / Structure', 'Cleanliness', 'Safety', 'Other'];
 const _reportTypes = ['Maintenance', 'Safety', 'Security', 'Cleanliness', 'Equipment', 'Lost & Found', 'Other'];
 const _feedbackTypes = ['Compliment', 'Suggestion', 'Complaint', 'Other'];
+const _feedbackScopes = ['Campus services', 'NEMSAI / application', 'Technical issue'];
+const _durations = [30, 60, 90, 120, 180, 240, 360, 480];
 
-enum FieldType { text, textarea, select, date, time, file }
+enum FieldType { text, textarea, select, date, time, duration, file }
 
 class FieldSpec {
   const FieldSpec(this.name, this.label, this.type,
@@ -62,8 +63,11 @@ const forms = <String, FormSpec>{
     FieldSpec('report_date', 'Date', FieldType.date, required: true, today: true),
     FieldSpec('image', 'Photo (optional, PNG/JPG/WEBP, max 5 MB)', FieldType.file),
   ]),
-  'feedback': FormSpec('Feedback Form', '/api/feedback', 'Share your feedback about a campus area or facility.', [
-    FieldSpec('area', 'Area / Facility', FieldType.text, required: true, hint: 'e.g. Library'),
+  'feedback': FormSpec('Feedback & Suggestions', '/api/feedback',
+      'Campus feedback goes to an admin. NEMSAI and technical feedback goes to the Super Admin.', [
+    FieldSpec('feedback_scope', 'What is your feedback about?', FieldType.select,
+        required: true, options: _feedbackScopes),
+    FieldSpec('area', 'Campus area or feature', FieldType.text, required: true, hint: 'e.g. Library or NEMSAI Assistant'),
     FieldSpec('feedback_type', 'Feedback type', FieldType.select, required: true, options: _feedbackTypes),
     FieldSpec('message', 'Message', FieldType.textarea, required: true),
     FieldSpec('feedback_date', 'Date', FieldType.date, required: true, today: true),
@@ -74,7 +78,7 @@ const forms = <String, FormSpec>{
     FieldSpec('purpose', 'Purpose', FieldType.text, required: true),
     FieldSpec('reservation_date', 'Date', FieldType.date, required: true, today: true),
     FieldSpec('start_time', 'Start time', FieldType.time, required: true),
-    FieldSpec('end_time', 'End time', FieldType.time, required: true),
+    FieldSpec('duration_minutes', 'Duration', FieldType.duration, required: true),
     FieldSpec('additional_info', 'Additional information', FieldType.textarea, hint: 'optional'),
   ]),
   'faculty': FormSpec('Faculty Availability Form', '/api/faculty/submit',
@@ -231,11 +235,27 @@ class _RecordFormState extends State<RecordForm> {
         fields['${f.name}_other'] = typed;
       }
     }
+    String? problem;
+    if (widget.kind == 'reservation') {
+      // the website sends an end time worked out from the start time and the chosen duration
+      fields.remove('duration_minutes');
+      final parts = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$').firstMatch((_values['start_time'] ?? '').trim());
+      final minutes = int.tryParse((_values['duration_minutes'] ?? '').trim()) ?? 0;
+      if (parts != null && minutes > 0) {
+        final end = int.parse(parts.group(1)!) * 60 + int.parse(parts.group(2)!) + minutes;
+        if (end >= 24 * 60) {
+          missing.add('duration_minutes');
+          problem = 'The selected duration must end before midnight.';
+        } else {
+          fields['end_time'] = '${two(end ~/ 60)}:${two(end % 60)}';
+        }
+      }
+    }
     setState(() => _invalid
       ..clear()
       ..addAll(missing));
     if (missing.isNotEmpty) {
-      setState(() => _error = 'Please complete all required fields.');
+      setState(() => _error = problem ?? 'Please complete all required fields.');
       return;
     }
     setState(() {
@@ -271,13 +291,7 @@ class _RecordFormState extends State<RecordForm> {
           enabled: !_done,
           minLines: 3,
           maxLines: 6,
-          decoration: _deco(f).copyWith(
-            suffixIcon: VoiceInputButton(
-              controller: _ctl[f.name]!,
-              enabled: !_done && !_busy,
-              onChanged: (v) => setState(() => _set(f.name, v)),
-            ),
-          ),
+          decoration: _deco(f),
           onChanged: (v) => _set(f.name, v),
         );
       case FieldType.select:
@@ -339,6 +353,21 @@ class _RecordFormState extends State<RecordForm> {
               setState(() => _set(f.name, v));
             }
           },
+        );
+      case FieldType.duration:
+        final chosen = _values[f.name] ?? '';
+        return DropdownButtonFormField<String>(
+          value: chosen.isEmpty ? null : chosen,
+          isExpanded: true,
+          decoration: _deco(f).copyWith(hintText: 'Choose...'),
+          items: [
+            for (final m in _durations)
+              DropdownMenuItem(
+                value: '$m',
+                child: Text(m < 60 ? '$m minutes' : '${m ~/ 60} hour${m == 60 ? '' : 's'}'),
+              ),
+          ],
+          onChanged: _done ? null : (v) => setState(() => _set(f.name, v ?? '')),
         );
       case FieldType.file:
         return _photoPicker(f);
@@ -424,7 +453,7 @@ class _RecordFormState extends State<RecordForm> {
       final f = spec.fields[i];
       final next = i + 1 < spec.fields.length ? spec.fields[i + 1] : null;
       // two time pickers share one row
-      if (f.type == FieldType.time && next != null && next.type == FieldType.time) {
+      if (f.type == FieldType.time && next != null && (next.type == FieldType.time || next.type == FieldType.duration)) {
         body.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: _field(f)),
           const SizedBox(width: 10),

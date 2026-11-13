@@ -29,7 +29,6 @@ const _formTypes = {
 };
 
 const _quick = [
-  'What equipment can I borrow?',
   'How do I report a broken facility?',
   'Where is the NEMSU Tandag campus?',
   'Where is the library?',
@@ -74,7 +73,37 @@ class _ChatScreenState extends State<ChatScreen> {
   String _photoError = '';
 
   @override
+  void initState() {
+    super.initState();
+    newChatSignal.addListener(_onNewChatSignal);
+    openChatSignal.addListener(_onOpenChatSignal);
+    deletedChatSignal.addListener(_onDeletedChatSignal);
+    if (openChatSignal.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _onOpenChatSignal());
+  }
+
+  void _onNewChatSignal() {
+    if (!_busy) _newChat();
+  }
+
+  void _onOpenChatSignal() {
+    final id = openChatSignal.value;
+    if (id == null) return;
+    openChatSignal.value = null;
+    if (!_busy) _openChat(id);
+  }
+
+  void _onDeletedChatSignal() {
+    final id = deletedChatSignal.value;
+    if (id == null) return;
+    deletedChatSignal.value = null;
+    if (id == _sessionId) _newChat();
+  }
+
+  @override
   void dispose() {
+    newChatSignal.removeListener(_onNewChatSignal);
+    openChatSignal.removeListener(_onOpenChatSignal);
+    deletedChatSignal.removeListener(_onDeletedChatSignal);
     _text.dispose();
     _scroll.dispose();
     super.dispose();
@@ -273,24 +302,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  void _history() {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => _HistorySheet(
-        activeId: _sessionId,
-        onOpen: (id) {
-          Navigator.pop(ctx);
-          _openChat(id);
-        },
-        onDeleted: (id) {
-          if (id == null || id == _sessionId) _newChat();
-        },
-      ),
-    );
-  }
-
   // ---------------------------------------------------------------------- UI
   @override
   Widget build(BuildContext context) {
@@ -300,14 +311,17 @@ class _ChatScreenState extends State<ChatScreen> {
       if (user.isInstructor) ['Reserve a facility', _reserveQuick],
       ['Report a concern', 'How do I report a broken facility?'],
       ['Find a campus location', 'Where is the NEMSU Tandag campus?'],
-      ['Borrow equipment', 'What equipment can I borrow?'],
+      if (!user.isInstructor) ...[
+        ['Check instructor availability', 'Is Sir JP available today?'],
+        ['Track my concerns', 'Show my pending concerns'],
+        ['Share campus feedback', 'How do I share feedback about a campus facility?'],
+      ],
     ];
 
     return AppScaffold(
       title: 'NEMSAI Assistant',
       current: '/ai',
       actions: [
-        IconButton(onPressed: _history, icon: const Icon(Icons.history), tooltip: 'Recent chats'),
         IconButton(onPressed: _busy ? null : _newChat, icon: const Icon(Icons.add_comment_outlined), tooltip: 'New chat'),
       ],
       body: Column(children: [
@@ -556,122 +570,6 @@ class _ChatScreenState extends State<ChatScreen> {
           ]),
         ]),
       ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------- chat history
-class _HistorySheet extends StatefulWidget {
-  const _HistorySheet({required this.activeId, required this.onOpen, required this.onDeleted});
-  final int? activeId;
-  final void Function(int id) onOpen;
-  final void Function(int? id) onDeleted;
-
-  @override
-  State<_HistorySheet> createState() => _HistorySheetState();
-}
-
-class _HistorySheetState extends State<_HistorySheet> {
-  List<Map<String, dynamic>>? _chats;
-  bool _failed = false;
-  int _keepDays = 3;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final d = await api.get('/api/chats');
-      if (!mounted) return;
-      setState(() {
-        _chats = ((d['chats'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        _keepDays = (d['keep_days'] as num?)?.toInt() ?? 3;
-      });
-    } on ApiError {
-      if (mounted) setState(() => _failed = true);
-    }
-  }
-
-  Future<void> _delete(int id) async {
-    try {
-      await api.delete('/api/chats/$id');
-    } on ApiError {/* already gone */}
-    if (!mounted) return;
-    setState(() => _chats?.removeWhere((c) => c['id'] == id));
-    widget.onDeleted(id);
-  }
-
-  Future<void> _clearAll() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete all chats?'),
-        content: const Text('All of your saved chats will be deleted.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete all')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    try {
-      await api.delete('/api/chats');
-    } on ApiError {/* ignore */}
-    if (!mounted) return;
-    setState(() => _chats = []);
-    widget.onDeleted(null);
-  }
-
-  String _when(Object? iso) {
-    final d = DateTime.tryParse('$iso')?.toLocal();
-    if (d == null) return '';
-    final now = DateTime.now();
-    final days = DateTime(now.year, now.month, now.day).difference(DateTime(d.year, d.month, d.day)).inDays;
-    if (days == 0) return 'Today ${clock(d)}';
-    if (days == 1) return 'Yesterday';
-    return '${d.year}-${two(d.month)}-${two(d.day)}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final chats = _chats;
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.7,
-      child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
-          child: Row(children: [
-            const Expanded(child: Text('Recent chats', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17, color: C.blueDeep))),
-            if (chats != null && chats.isNotEmpty) TextButton(onPressed: _clearAll, child: const Text('Clear all')),
-          ]),
-        ),
-        Expanded(
-          child: chats == null && !_failed
-              ? const ListSkeleton(rows: 5, heading: false)
-              : _failed && (chats == null || chats.isEmpty)
-                  ? const EmptyState(title: 'Could not load your chats', icon: Icons.cloud_off_outlined)
-                  : chats!.isEmpty
-                      ? EmptyState(title: 'No saved chats yet', text: 'Ask something and it shows up here.\nChats are kept for $_keepDays days.')
-                      : ListView.separated(
-                          itemCount: chats.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1, color: C.line),
-                          itemBuilder: (_, i) {
-                            final c = chats[i];
-                            final id = (c['id'] as num).toInt();
-                            return ListTile(
-                              selected: id == widget.activeId,
-                              title: Text('${c['title']}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text(_when(c['updated_at'])),
-                              trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () => _delete(id), tooltip: 'Delete chat'),
-                              onTap: () => widget.onOpen(id),
-                            );
-                          },
-                        ),
-        ),
-      ]),
     );
   }
 }

@@ -6,6 +6,7 @@ import 'api/auth_state.dart';
 import 'screens/admin_notice_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/nemsu_register_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/role_select_screen.dart';
 import 'theme.dart';
@@ -45,10 +46,11 @@ class AuthGate extends StatelessWidget {
     if (auth.loading) return const LaunchSkeleton();
     final user = auth.user;
     if (user == null) {
-      return auth.pending != null ? const RegisterScreen() : const LoginScreen();
+      if (auth.pending == null) return const LoginScreen();
+      return auth.pending!.nemsu ? const NemsuRegisterScreen() : const RegisterScreen();
     }
     if (user.role == null) return const RoleSelectScreen();
-    if (user.role == 'admin') return const AdminNoticeScreen();
+    if (user.role == 'admin' || user.role == 'super_admin') return const AdminNoticeScreen();
     return const HomeScreen();
   }
 }
