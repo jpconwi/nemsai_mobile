@@ -33,10 +33,10 @@ class Tuning {
   static const minBrightness = 45.0;
   static const maxBrightness = 228.0;
   static const minContrast = 12.0; // a blank desk / wall has almost none
-  static const maxMotion = 7.0; // average grey-level change between frames
+  static const maxMotion = 12.0; // tolerate small handheld shifts between frames
   static const minSharpness = 3.0;
   static const relativeSharpness = 0.6; // must be >= 60% of the best sharpness seen so far
-  static const goodFramesNeeded = 8; // ~1.3 s at ~6 frames per second
+  static const goodFramesNeeded = 6; // about 1 s at ~6 frames per second
 }
 
 class FrameAnalyzer {

@@ -27,7 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>NEMSAI uses the camera to scan school IDs and COR documents, and to attach photos to campus reports.</string>
+	<string>NEMSAI uses the camera to scan school IDs and COR documents, capture a face-framed selfie, and attach photos to campus reports.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>NEMSAI uses your microphone to turn dictated report descriptions into editable text.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

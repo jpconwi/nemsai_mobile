@@ -4,14 +4,13 @@ workflows:
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
-      flutter: 3.27.4
+      flutter: 3.47.6
       xcode: latest
       groups:
         - ios_config
     scripts:
       - name: Configure Google Sign-In URL scheme
         script: |
-          cd nemsai_mobile/nemsai_app
           if [ -z "$GOOGLE_IOS_CLIENT_ID" ]; then
             echo "Set GOOGLE_IOS_CLIENT_ID in Codemagic environment variables (Google OAuth iOS client)."
             exit 1
@@ -24,14 +23,13 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string $REVERSED_CLIENT_ID" ios/Runner/Info.plist
       - name: Resolve Flutter packages
         script: |
-          cd nemsai_mobile/nemsai_app
+          flutter config --enable-swift-package-manager
           flutter pub get
       - name: Build unsigned iOS IPA
         script: |
-          cd nemsai_mobile/nemsai_app
           flutter build ipa --release --no-codesign \
             --build-number="$BUILD_NUMBER" \
             --dart-define=GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID"
     artifacts:
-      - nemsai_mobile/nemsai_app/build/ios/ipa/*.ipa
-      - nemsai_mobile/nemsai_app/build/ios/archive/*.xcarchive
+      - build/ios/ipa/*.ipa
+      - build/ios/archive/*.xcarchive

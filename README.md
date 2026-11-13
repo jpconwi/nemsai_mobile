@@ -29,7 +29,7 @@ Keep the existing **Web** client; the app already uses its ID (it must equal GOO
 2. Repo > Settings > Secrets > Actions, add `KEYSTORE_BASE64` (contents of signing_key/keystore_base64.txt),
    `KEYSTORE_PASSWORD` and `KEY_ALIAS` (values in signing_key/github_secrets.txt).
 3. Actions > "Build Android APK" > Run workflow. Download **NEMSAI-apk** > `NEMSAI.apk`.
-Local alternative: install Flutter 3.27.x + Android SDK, set KEYSTORE_PASSWORD, run `./scripts/build_apk.sh`.
+Local alternative: install Flutter 3.47.x + Android SDK, set KEYSTORE_PASSWORD, run `./scripts/build_apk.sh`.
 
 ## 4. Install on phones
 Send NEMSAI.apk to the phone, open it, allow "install unknown apps". Back up the signing key: if it is lost,
@@ -37,7 +37,7 @@ future updates cannot replace the installed app and Google sign-in must be re-re
 
 ## 5. iOS build with Codemagic
 
-1. Push the repository to GitHub and connect it to a personal Codemagic account. The workflow uses the root `codemagic.yaml` and builds the Flutter app from `nemsai_mobile/nemsai_app`. Codemagic currently gives personal accounts 500 macOS M2 build minutes per month.
+1. Push the repository to GitHub and connect it to a personal Codemagic account. The workflow uses the root `codemagic.yaml` and builds this Flutter project from the repository root. Codemagic currently gives personal accounts 500 macOS M2 build minutes per month.
 2. In Google Cloud, create an **iOS OAuth client** with bundle ID `ph.edu.nemsu.nemsai`. Keep the existing Web OAuth client above. Add the iOS client ID to Codemagic as the environment variable `GOOGLE_IOS_CLIENT_ID`.
 3. Run the `ios-free-build` workflow. It produces an **unsigned IPA** artifact for inspection or later signing.
 
@@ -50,9 +50,11 @@ For a zero-cost personal test, use a Mac with Xcode: open `ios/Runner.xcworkspac
 Sources: [Codemagic pricing](https://docs.codemagic.io/billing/pricing/), [Apple account capabilities and 7-day personal provisioning](https://developer.apple.com/help/account/basics/about-your-developer-account), [Apple Developer Program pricing](https://developer.apple.com/programs/enroll/).
 
 ## Scanner
-Scan with camera: full-screen camera with a frame; it watches the live preview and auto-captures after ~1.3 s of a
-steady, sharp, lit document, crops to the frame, then checks quality. A manual shutter and torch are always there.
-If the camera is missing/broken/denied, the slot falls back to Upload only. Thresholds are in
+Scan with camera: full-screen in-app preview with automatic capture after a clear document stays in the guide.
+Small hand movements are tolerated; a manual shutter and torch are available as fallbacks. Selfie capture also uses
+an in-app preview and an on-device face detector, automatically capturing when one face is centered; manual capture
+remains available for administrator review.
+If the ID/COR camera is missing, broken or denied, those document slots fall back to Upload only. Thresholds are in
 `lib/util/frame_analyzer.dart` (class Tuning) - adjust after trying real IDs.
 
 ## Notes
