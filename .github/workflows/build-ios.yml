@@ -19,8 +19,9 @@ jobs:
         env:
           GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
         run: |
-          [ -n "$GOOGLE_IOS_CLIENT_ID" ] || { echo "Add GOOGLE_IOS_CLIENT_ID secret"; exit 1; }
-          REV=$(python3 -c 'import sys; print(".".join(reversed(sys.argv[1].split("."))))' "$GOOGLE_IOS_CLIENT_ID")
+          CID=$(printf '%s' "$GOOGLE_IOS_CLIENT_ID" | tr -d '[:space:]')
+          [ -n "$CID" ] || { echo "Add GOOGLE_IOS_CLIENT_ID secret"; exit 1; }
+          REV=$(python3 -c 'import sys; print(".".join(reversed(sys.argv[1].split("."))))' "$CID")
           P=ios/Runner/Info.plist
           /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes array' $P 2>/dev/null || true
           /usr/libexec/PlistBuddy -c 'Add :CFBundleURLTypes:0 dict' $P 2>/dev/null || true
@@ -40,9 +41,10 @@ jobs:
         env:
           GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
         run: |
+          CID=$(printf '%s' "$GOOGLE_IOS_CLIENT_ID" | tr -d '[:space:]')
           flutter build ios --release --no-codesign \
             --build-number=${{ github.run_number }} \
-            --dart-define=GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID"
+            "--dart-define=GOOGLE_IOS_CLIENT_ID=$CID"
 
       - name: Package IPA
         run: |
