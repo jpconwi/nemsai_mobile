@@ -4,7 +4,6 @@ library;
 
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -91,6 +90,35 @@ Future<String> cropToFile({
 }) =>
     compute(_cropJob, <String, Object?>{
       'src': src, 'dst': dst, 'u0': u0, 'v0': v0, 'u1': u1, 'v1': v1, 'maxSide': maxSide,
+    });
+
+/// Crops the largest centered square out of a photo (used for the face selfie).
+String _cropSquareJob(Map<String, Object?> a) {
+  final bytes = File(a['src']! as String).readAsBytesSync();
+  var image = img.decodeImage(bytes);
+  if (image == null) throw const FormatException('decode failed');
+  image = img.bakeOrientation(image);
+
+  final side = math.min(image.width, image.height);
+  final x = ((image.width - side) / 2).round();
+  final y = ((image.height - side) / 2).round();
+  var out = img.copyCrop(image, x: x, y: y, width: side, height: side);
+
+  final maxSide = a['maxSide']! as int;
+  if (out.width > maxSide) {
+    out = img.copyResize(out, width: maxSide, height: maxSide);
+  }
+  File(a['dst']! as String).writeAsBytesSync(img.encodeJpg(out, quality: 90));
+  return a['dst']! as String;
+}
+
+Future<String> cropCenterSquareToFile({
+  required String src,
+  required String dst,
+  int maxSide = 1200,
+}) =>
+    compute(_cropSquareJob, <String, Object?>{
+      'src': src, 'dst': dst, 'maxSide': maxSide,
     });
 
 /// Re-encode as a smaller JPEG (used when a chosen photo is over the 5 MB limit).
