@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../util/image_tools.dart';
 import '../widgets/common.dart';
 import '../widgets/id_scanner_slot.dart';
+import '../widgets/department_field.dart';
 import '../widgets/registration_help.dart';
 import '../widgets/selfie_capture.dart';
 import 'document_scan_screen.dart';
@@ -27,7 +28,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String _type = 'student';
   late final TextEditingController _fullName;
   final _idNumber = TextEditingController();
-  final _department = TextEditingController();
+  String _department = '';
+  bool _approved = false;
   String _docType = 'school_id'; // school_id | cor
   File? _idFront, _idBack, _cor;
   bool _consent = false;
@@ -51,7 +53,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void dispose() {
     _fullName.dispose();
     _idNumber.dispose();
-    _department.dispose();
     super.dispose();
   }
 
@@ -76,19 +77,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     if (_type == 'instructor') {
       if (idNo.length < 3) return setState(() => _error = 'Enter your instructor ID number.');
-      if (_department.text.trim().length < 2) return setState(() => _error = 'Enter your department.');
+      if (_department.isEmpty) return setState(() => _error = 'Select your department.');
       fields['instructor_id'] = idNo;
-      fields['department'] = _department.text.trim();
+      fields['department'] = _department;
       endpoint = '/api/auth/mobile/register/instructor';
     } else {
       if (idNo.length < 3) return setState(() => _error = 'Enter a valid NEMSU school ID number.');
-      if (_docType == 'school_id' && _idFront == null) {
-        return setState(() => _error = 'Scan or choose a photo of your school ID.');
+      if (_department.isEmpty) return setState(() => _error = 'Select your department.');
+      if (_docType == 'school_id' && (_idFront == null || _idBack == null)) {
+        return setState(() => _error = 'Scan or choose the front and back of your school ID.');
       }
       if (_docType == 'cor' && _cor == null) {
         return setState(() => _error = 'Scan or choose a photo of your Certificate of Registration.');
       }
       fields['student_id'] = idNo;
+      fields['department'] = _department;
       fields['ai_review_consent'] = _consent ? 'true' : 'false';
       if (_docType == 'school_id') {
         files['school_id_document'] = toUpload(_idFront!, 'school-id-front');
@@ -111,6 +114,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final r = await api.postForm(endpoint, form);
       setState(() {
         _resultMessage = (r['message'] ?? 'Registration submitted.') as String;
+        _approved = r['approval_status'] == 'Approved';
         _submitted = true;
       });
     } on ApiError catch (e) {
@@ -186,12 +190,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Widget _success(String email, AuthState auth) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Application submitted',
-            style: TextStyle(fontFamily: serif, fontSize: 21, fontWeight: FontWeight.w700, color: C.blueDeep)),
+        Text(_approved ? 'Welcome to NEMSAI' : 'Application under review',
+            style: const TextStyle(fontFamily: serif, fontSize: 21, fontWeight: FontWeight.w700, color: C.blueDeep)),
         const SizedBox(height: 8),
         Text(_resultMessage),
         const SizedBox(height: 8),
-        Text('Sign in with $email to continue or check your account status.', style: const TextStyle(color: C.muted)),
+        Text(
+            _approved
+                ? 'Your account is ready. Sign in with $email.'
+                : 'You cannot sign in yet. We will email $email when an administrator makes a decision.',
+            style: const TextStyle(color: C.muted)),
         const SizedBox(height: 14),
         SizedBox(width: double.infinity, child: FilledButton(onPressed: auth.cancelRegistration, child: const Text('Back to sign in'))),
       ]);
@@ -238,11 +246,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           decoration: const InputDecoration(labelText: 'Instructor ID number', counterText: ''),
         ),
         const SizedBox(height: 12),
-        TextField(
-          controller: _department,
-          maxLength: 120,
-          decoration: const InputDecoration(labelText: 'Department', counterText: ''),
-        ),
+        DepartmentField(value: _department, disabled: _busy, onChanged: (v) => setState(() => _department = v)),
         const SizedBox(height: 10),
         const Text('Your instructor account will remain pending until an administrator reviews your details.',
             style: TextStyle(color: C.muted, fontSize: 13)),
@@ -275,8 +279,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Choose either your school ID or your COR, then scan it with the camera or upload an image. '
-          'School ID automatic screening requires front and back; a COR can be screened by itself.',
+          'Choose either your school ID (front and back) or your COR, then scan it with the camera or upload an image. '
+          'Do not use both document types.',
           style: TextStyle(color: C.muted, fontSize: 13, height: 1.4),
         ),
         const SizedBox(height: 12),
@@ -302,13 +306,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
           IdScannerSlot(
             kind: ScanKind.idBack,
             file: _idBack,
+            required: true,
             disabled: _busy,
             onChanged: (f) => setState(() => _idBack = f),
           ),
           if (_idBack == null)
             const Padding(
               padding: EdgeInsets.only(top: 6),
-              child: Text('Without the back, the application stays pending for admin review.',
+              child: Text('Required with the front of your school ID.',
                   style: TextStyle(color: C.muted, fontSize: 12.5)),
             ),
         ] else
@@ -379,6 +384,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
           maxLength: 50,
           decoration: const InputDecoration(labelText: 'Student ID number', counterText: ''),
         ),
+        const SizedBox(height: 12),
+        DepartmentField(value: _department, disabled: _busy, onChanged: (v) => setState(() => _department = v)),
       ],
       const SizedBox(height: 18),
       SelfieCapture(

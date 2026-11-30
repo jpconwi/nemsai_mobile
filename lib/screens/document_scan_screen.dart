@@ -201,7 +201,7 @@ class _DocumentScanScreenState extends State<DocumentScanScreen>
       good = true;
     }
 
-    _streak = good ? _streak + 1 : math.max(0, _streak - 1);
+    _streak = good ? _streak + 1 : math.max(0, _streak - 2);
     final progress = (_streak / Tuning.goodFramesNeeded).clamp(0.0, 1.0).toDouble();
     final slow = now.difference(_openedAt).inSeconds >= 12;
 

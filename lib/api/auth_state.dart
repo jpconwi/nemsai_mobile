@@ -257,12 +257,13 @@ class AuthState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// NEMSU account setup: sends the name, role and selfie, then signs in right away.
-  Future<String?> registerNemsu({required String fullName, required String role, required UploadFile selfie}) async {
+  Future<String?> registerNemsu(
+      {required String fullName, required String role, required String department, required UploadFile selfie}) async {
     try {
       final idToken = await freshIdToken();
       if (idToken == null) return 'Your Google sign-in expired. Go back and sign in again.';
       final form = await api.buildForm(
-        {'id_token': idToken, 'full_name': fullName, 'role': role, 'face_photo_consent': 'true'},
+        {'id_token': idToken, 'full_name': fullName, 'role': role, 'department': department, 'face_photo_consent': 'true'},
         files: {'face_photo_front': selfie},
       );
       final d = await api.postForm('/api/auth/mobile/register/nemsu', form);

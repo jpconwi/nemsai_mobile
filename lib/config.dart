@@ -3,7 +3,7 @@ class AppConfig {
   /// The FastAPI backend (the same one the website uses).
   static const apiBase = String.fromEnvironment(
     'API_BASE',
-    defaultValue: 'https://nemsu-ai-backend.onrender.com',
+    defaultValue: 'https://nemsai-backend.onrender.com',
   );
 
   /// The *Web* OAuth client ID of the Google Cloud project - it must be the same value as

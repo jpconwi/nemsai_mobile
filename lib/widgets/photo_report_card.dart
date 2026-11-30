@@ -12,7 +12,7 @@ import '../theme.dart';
 import 'common.dart';
 
 const _fields = [
-  ['location', 'Where did this happen?', 'e.g. CITE building, 2nd floor'],
+  ['location', 'Area / building', 'e.g. CITE building, 2nd floor'],
   ['noticed_when', 'When did you notice it?', 'e.g. this morning'],
   ['observed_cause', 'Do you know what caused it?', 'or write "I don\'t know"'],
 ];

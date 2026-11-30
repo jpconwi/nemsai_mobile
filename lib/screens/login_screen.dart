@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api/auth_state.dart';
 import '../theme.dart';
@@ -37,28 +38,6 @@ class _LoginScreenState extends State<LoginScreen> {
     final flash = context.watch<AuthState>().flash;
     return Scaffold(
       body: Column(children: [
-        // header band like the website
-        Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            color: C.blue,
-            border: Border(bottom: BorderSide(color: Color(0xFF9BB8D1), width: 3)),
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
-              child: Row(children: const [
-                AppLogo(size: 44),
-                SizedBox(width: 12),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('NEMSAI', style: TextStyle(color: Colors.white, fontFamily: serif, fontWeight: FontWeight.w700, fontSize: 21)),
-                  Text('NEMSU Tandag Main Campus Assistant', style: TextStyle(color: Color(0xFFD7EAFF), fontSize: 12.5)),
-                ]),
-              ]),
-            ),
-          ),
-        ),
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(18),
@@ -69,11 +48,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   padding: const EdgeInsets.all(22),
                   child: Column(children: [
                     const AppLogo(size: 84),
+                    const SizedBox(height: 8),
+                    const Text('North Eastern Mindanao State University',
+                        textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 12.5)),
                     const SizedBox(height: 10),
                     const Text('NEMSAI',
                         style: TextStyle(fontFamily: serif, fontSize: 28, fontWeight: FontWeight.w700, color: C.blueDeep)),
                     const SizedBox(height: 4),
                     const Text('NEMSU Tandag Main Campus Assistant', style: TextStyle(color: C.muted)),
+                    const SizedBox(height: 6),
+                    const Text('YOUR CAMPUS, CONNECTED',
+                        style: TextStyle(color: C.blue, fontWeight: FontWeight.w700, letterSpacing: 1.1, fontSize: 12)),
                     const SizedBox(height: 18),
                     if (_error.isNotEmpty) Message(_error, isError: true),
                     if (_error.isEmpty && flash != null) Message(flash.text, isError: flash.isError),
@@ -96,15 +81,30 @@ class _LoginScreenState extends State<LoginScreen> {
                               ]),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
+                    const Text('✓ Secure sign-in with Google',
+                        style: TextStyle(color: Color(0xFF1E6B2A), fontWeight: FontWeight.w600, fontSize: 13)),
+                    const SizedBox(height: 10),
                     const Text(
-                      'Continue with your NEMSU Google account for automatic account setup. If you use personal '
-                      'Gmail, choose Student or Instructor and submit the requested details for admin approval.\n'
-                      'Google handles sign-in; this app never sees your Google password.',
+                      'Sign in with NEMSU Google, or apply with personal Gmail as a Student or Instructor '
+                      '(admin approval required). Google handles your password securely.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: C.muted, fontSize: 13, height: 1.45),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
+                    Wrap(alignment: WrapAlignment.center, children: [
+                      TextButton(
+                        onPressed: () => launchUrl(Uri.parse('https://nemsai.vercel.app/privacy-policy'),
+                            mode: LaunchMode.externalApplication),
+                        child: const Text('Privacy Policy', style: TextStyle(fontSize: 13)),
+                      ),
+                      TextButton(
+                        onPressed: () => launchUrl(Uri.parse('https://nemsai.vercel.app/terms-of-service'),
+                            mode: LaunchMode.externalApplication),
+                        child: const Text('Terms of Service', style: TextStyle(fontSize: 13)),
+                      ),
+                    ]),
+                    const SizedBox(height: 4),
                     const RegistrationHelp(),
                   ]),
                 ),

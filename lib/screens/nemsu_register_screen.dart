@@ -11,6 +11,7 @@ import '../api/auth_state.dart';
 import '../theme.dart';
 import '../util/image_tools.dart';
 import '../widgets/common.dart';
+import '../widgets/department_field.dart';
 import '../widgets/registration_help.dart';
 import '../widgets/selfie_capture.dart';
 
@@ -24,6 +25,7 @@ class NemsuRegisterScreen extends StatefulWidget {
 class _NemsuRegisterScreenState extends State<NemsuRegisterScreen> {
   late final TextEditingController _fullName;
   String _role = 'student';
+  String _department = '';
   bool _consent = false;
   File? _selfie;
   bool _busy = false;
@@ -46,6 +48,7 @@ class _NemsuRegisterScreenState extends State<NemsuRegisterScreen> {
     if (_selfie == null) return setState(() => _error = 'Take the front-facing selfie.');
     if (!_consent) return setState(() => _error = 'Consent is required to store your selfie for administrator review.');
     if (name.length < 3) return setState(() => _error = 'Enter your full name.');
+    if (_department.isEmpty) return setState(() => _error = 'Select a department.');
 
     setState(() {
       _busy = true;
@@ -53,7 +56,7 @@ class _NemsuRegisterScreenState extends State<NemsuRegisterScreen> {
     });
     final problem = await context
         .read<AuthState>()
-        .registerNemsu(fullName: name, role: _role, selfie: toUpload(_selfie!, 'face-front'));
+        .registerNemsu(fullName: name, role: _role, department: _department, selfie: toUpload(_selfie!, 'face-front'));
     // on success the app switches to the home screen by itself
     if (mounted) {
       setState(() {
@@ -92,8 +95,8 @@ class _NemsuRegisterScreenState extends State<NemsuRegisterScreen> {
                 ])),
                 const SizedBox(height: 8),
                 const Text(
-                  'Take one front-facing selfie to activate your NEMSU account. You can sign in right after. '
-                  'A report manager then checks your account before the super admin reviews it.',
+                  'Your NEMSU account needs only a selfie, not an ID or COR. '
+                  'An administrator can review your selfie after setup.',
                   style: TextStyle(color: C.muted, fontSize: 13.5, height: 1.4),
                 ),
                 const SizedBox(height: 14),
@@ -114,6 +117,8 @@ class _NemsuRegisterScreenState extends State<NemsuRegisterScreen> {
                   maxLength: 120,
                   decoration: const InputDecoration(labelText: 'Full name', counterText: ''),
                 ),
+                const SizedBox(height: 14),
+                DepartmentField(value: _department, disabled: _busy, onChanged: (v) => setState(() => _department = v)),
                 const SizedBox(height: 14),
                 SelfieCapture(
                   file: _selfie,

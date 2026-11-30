@@ -5,12 +5,12 @@ library;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../api/api_client.dart';
 import '../api/auth_state.dart';
 import '../config.dart';
-import '../screens/face_scan_screen.dart';
 import '../theme.dart';
 import '../util/image_tools.dart';
 
@@ -43,11 +43,15 @@ class _SelfieCaptureState extends State<SelfieCapture> {
   Future<void> _take() async {
     setState(() => _error = '');
     try {
-      final photo = await Navigator.of(context).push<File>(
-        MaterialPageRoute(fullscreenDialog: true, builder: (_) => const FaceScanScreen()),
+      final x = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        preferredCameraDevice: CameraDevice.front,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 88,
       );
-      if (!mounted || photo == null) return;
-      var path = photo.path;
+      if (x == null) return;
+      var path = x.path;
       if (sniffImage(path) == null) {
         setState(() => _error = 'Please take a JPG, PNG or WEBP photo.');
         return;
@@ -115,7 +119,7 @@ class _SelfieCaptureState extends State<SelfieCapture> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Face scan', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: C.blueDeep)),
       const SizedBox(height: 4),
-      const Text('Use the in-app front camera. The selfie captures automatically when your face is centered.',
+      const Text('Take one front-facing selfie. An administrator reviews it before your account is approved.',
           style: TextStyle(color: C.muted, fontSize: 12.5, height: 1.35)),
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
@@ -123,9 +127,9 @@ class _SelfieCaptureState extends State<SelfieCapture> {
         value: widget.consent,
         onChanged: off ? null : (v) => widget.onConsentChanged(v ?? false),
         title: const Text(
-          'I consent to on-device face detection for selfie framing and to the configured AI provider checking '
-          'only the captured photo’s face visibility and framing. One front-facing selfie is saved with my account '
-          'for administrator review. The AI does not identify me or compare my face to any document.',
+          'I consent to the configured AI provider checking only face visibility and framing during capture. '
+          'One front-facing selfie is saved with my account for administrator review. The AI does not identify me '
+          'or compare my face to any document.',
           style: TextStyle(fontSize: 12.5, height: 1.35, color: C.muted),
         ),
       ),
@@ -145,7 +149,7 @@ class _SelfieCaptureState extends State<SelfieCapture> {
         child: OutlinedButton.icon(
           onPressed: (off || _checking || !widget.consent) ? null : _take,
           icon: const Icon(Icons.photo_camera_outlined, size: 20),
-          label: Text(widget.file == null ? 'Start face scan' : 'Retake selfie'),
+          label: Text(widget.file == null ? 'Take selfie' : 'Retake selfie'),
         ),
       ),
       if (!widget.consent)

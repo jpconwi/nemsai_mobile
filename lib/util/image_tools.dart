@@ -64,19 +64,10 @@ String _cropJob(Map<String, Object?> a) {
   final u1 = (a['u1']! as double).clamp(0.0, 1.0);
   final v1 = (a['v1']! as double).clamp(0.0, 1.0);
 
-  late final int x, y, w, h;
-  if (a['centerSquare'] == true) {
-    final side = math.min(image.width, image.height);
-    x = (image.width - side) ~/ 2;
-    y = (image.height - side) ~/ 2;
-    w = side;
-    h = side;
-  } else {
-    x = (u0 * image.width).round().clamp(0, image.width - 1).toInt();
-    y = (v0 * image.height).round().clamp(0, image.height - 1).toInt();
-    w = ((u1 - u0) * image.width).round().clamp(1, image.width - x).toInt();
-    h = ((v1 - v0) * image.height).round().clamp(1, image.height - y).toInt();
-  }
+  final x = (u0 * image.width).round().clamp(0, image.width - 1).toInt();
+  final y = (v0 * image.height).round().clamp(0, image.height - 1).toInt();
+  final w = ((u1 - u0) * image.width).round().clamp(1, image.width - x).toInt();
+  final h = ((v1 - v0) * image.height).round().clamp(1, image.height - y).toInt();
 
   var out = img.copyCrop(image, x: x, y: y, width: w, height: h);
   final maxSide = a['maxSide']! as int;
@@ -100,22 +91,6 @@ Future<String> cropToFile({
 }) =>
     compute(_cropJob, <String, Object?>{
       'src': src, 'dst': dst, 'u0': u0, 'v0': v0, 'u1': u1, 'v1': v1, 'maxSide': maxSide,
-    });
-
-Future<String> cropCenterSquareToFile({
-  required String src,
-  required String dst,
-  int maxSide = 1600,
-}) =>
-    compute(_cropJob, <String, Object?>{
-      'src': src,
-      'dst': dst,
-      'u0': 0.0,
-      'v0': 0.0,
-      'u1': 1.0,
-      'v1': 1.0,
-      'maxSide': maxSide,
-      'centerSquare': true,
     });
 
 /// Re-encode as a smaller JPEG (used when a chosen photo is over the 5 MB limit).

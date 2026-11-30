@@ -20,9 +20,8 @@ const _concernTypes = ['Equipment', 'Electrical', 'Plumbing', 'Furniture', 'Buil
 const _reportTypes = ['Maintenance', 'Safety', 'Security', 'Cleanliness', 'Equipment', 'Lost & Found', 'Other'];
 const _feedbackTypes = ['Compliment', 'Suggestion', 'Complaint', 'Other'];
 const _feedbackScopes = ['Campus services', 'NEMSAI / application', 'Technical issue'];
-const _durations = [30, 60, 90, 120, 180, 240, 360, 480];
 
-enum FieldType { text, textarea, select, date, time, duration, file }
+enum FieldType { text, textarea, select, date, time, file }
 
 class FieldSpec {
   const FieldSpec(this.name, this.label, this.type,
@@ -56,7 +55,7 @@ const forms = <String, FormSpec>{
   ]),
   'report': FormSpec('Report Form', '/api/reports', 'Submit a campus report.', [
     FieldSpec('location', 'Location', FieldType.text, required: true),
-    FieldSpec('area', 'Area', FieldType.text, hint: 'optional'),
+    FieldSpec('area', 'Area / building', FieldType.text, required: true, hint: 'e.g. CITE building, 2nd floor'),
     FieldSpec('room', 'Room', FieldType.text, hint: 'optional'),
     FieldSpec('report_type', 'Report type', FieldType.select, required: true, options: _reportTypes),
     FieldSpec('description', 'Description', FieldType.textarea, required: true),
@@ -78,7 +77,7 @@ const forms = <String, FormSpec>{
     FieldSpec('purpose', 'Purpose', FieldType.text, required: true),
     FieldSpec('reservation_date', 'Date', FieldType.date, required: true, today: true),
     FieldSpec('start_time', 'Start time', FieldType.time, required: true),
-    FieldSpec('duration_minutes', 'Duration', FieldType.duration, required: true),
+    FieldSpec('end_time', 'End time', FieldType.time, required: true),
     FieldSpec('additional_info', 'Additional information', FieldType.textarea, hint: 'optional'),
   ]),
   'faculty': FormSpec('Faculty Availability Form', '/api/faculty/submit',
@@ -235,27 +234,11 @@ class _RecordFormState extends State<RecordForm> {
         fields['${f.name}_other'] = typed;
       }
     }
-    String? problem;
-    if (widget.kind == 'reservation') {
-      // the website sends an end time worked out from the start time and the chosen duration
-      fields.remove('duration_minutes');
-      final parts = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$').firstMatch((_values['start_time'] ?? '').trim());
-      final minutes = int.tryParse((_values['duration_minutes'] ?? '').trim()) ?? 0;
-      if (parts != null && minutes > 0) {
-        final end = int.parse(parts.group(1)!) * 60 + int.parse(parts.group(2)!) + minutes;
-        if (end >= 24 * 60) {
-          missing.add('duration_minutes');
-          problem = 'The selected duration must end before midnight.';
-        } else {
-          fields['end_time'] = '${two(end ~/ 60)}:${two(end % 60)}';
-        }
-      }
-    }
     setState(() => _invalid
       ..clear()
       ..addAll(missing));
     if (missing.isNotEmpty) {
-      setState(() => _error = problem ?? 'Please complete all required fields.');
+      setState(() => _error = 'Please complete all required fields.');
       return;
     }
     setState(() {
@@ -354,21 +337,6 @@ class _RecordFormState extends State<RecordForm> {
             }
           },
         );
-      case FieldType.duration:
-        final chosen = _values[f.name] ?? '';
-        return DropdownButtonFormField<String>(
-          value: chosen.isEmpty ? null : chosen,
-          isExpanded: true,
-          decoration: _deco(f).copyWith(hintText: 'Choose...'),
-          items: [
-            for (final m in _durations)
-              DropdownMenuItem(
-                value: '$m',
-                child: Text(m < 60 ? '$m minutes' : '${m ~/ 60} hour${m == 60 ? '' : 's'}'),
-              ),
-          ],
-          onChanged: _done ? null : (v) => setState(() => _set(f.name, v ?? '')),
-        );
       case FieldType.file:
         return _photoPicker(f);
       case FieldType.text:
@@ -453,7 +421,7 @@ class _RecordFormState extends State<RecordForm> {
       final f = spec.fields[i];
       final next = i + 1 < spec.fields.length ? spec.fields[i + 1] : null;
       // two time pickers share one row
-      if (f.type == FieldType.time && next != null && (next.type == FieldType.time || next.type == FieldType.duration)) {
+      if (f.type == FieldType.time && next != null && next.type == FieldType.time) {
         body.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: _field(f)),
           const SizedBox(width: 10),

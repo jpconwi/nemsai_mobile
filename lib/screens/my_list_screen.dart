@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../api/api_client.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -432,6 +434,16 @@ class _MyListScreenState extends State<MyListScreen> {
                 ),
               ]),
             ),
+        if (r['latitude'] != null && r['longitude'] != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => launchUrl(Uri.parse('https://www.google.com/maps?q=${r['latitude']},${r['longitude']}'),
+                  mode: LaunchMode.externalApplication),
+              icon: const Icon(Icons.place_outlined, size: 18),
+              label: const Text('Open map pin'),
+            ),
+          ),
         if (r['record_kind'] != null) ...[
           const SizedBox(height: 8),
           _progress(status ?? 'Pending'),
@@ -452,7 +464,7 @@ class _MyListScreenState extends State<MyListScreen> {
             )),
           ),
         ],
-        if ((hasImage && image.isNotEmpty) || hasPdf) ...[
+        if ((hasImage && image.isNotEmpty) || hasPdf || ('${r['status']}' == 'Resolved' && '${r['resolution_image_filename'] ?? ''}'.isNotEmpty)) ...[
           const SizedBox(height: 6),
           Wrap(spacing: 8, children: [
             if (hasImage && image.isNotEmpty)
@@ -460,6 +472,12 @@ class _MyListScreenState extends State<MyListScreen> {
                 onPressed: () => _showPhoto(image),
                 icon: const Icon(Icons.image_outlined, size: 18),
                 label: const Text('View photo'),
+              ),
+            if ('${r['status']}' == 'Resolved' && '${r['resolution_image_filename'] ?? ''}'.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => _showPhoto('${r['resolution_image_filename']}'),
+                icon: const Icon(Icons.build_circle_outlined, size: 18),
+                label: const Text('Completion photo'),
               ),
             if (hasPdf)
               TextButton.icon(
@@ -476,6 +494,12 @@ class _MyListScreenState extends State<MyListScreen> {
 
 
 /// Instructors: browse the campus rooms and pick one for a reservation (port of RoomDirectory in MyList.jsx).
+String _normalizeBuilding(String value) => value
+    .trim()
+    .replaceFirst(RegExp(r'\s+(?:building|department)(?=\s*\d*$)', caseSensitive: false), '')
+    .replaceAllMapped(RegExp(r'(\D)\s+(\d)'), (m) => '${m[1]}${m[2]}')
+    .toLowerCase();
+
 class _RoomDirectory extends StatefulWidget {
   const _RoomDirectory({required this.onReserve});
   final void Function(Map<String, dynamic> room) onReserve;
@@ -486,10 +510,8 @@ class _RoomDirectory extends StatefulWidget {
 
 class _RoomDirectoryState extends State<_RoomDirectory> {
   List<Map<String, dynamic>>? _rooms;
-  List<Map<String, String>> _departments = const [];
   List<Map<String, String>> _buildings = const [];
   String _error = '';
-  String _department = '';
   String _building = '';
   String _availability = '';
   int _limit = 15;
@@ -511,7 +533,6 @@ class _RoomDirectoryState extends State<_RoomDirectory> {
       if (!mounted) return;
       setState(() {
         _rooms = ((d['rows'] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        _departments = _options(d['department_options']);
         _buildings = _options(d['building_options']);
         _error = '';
       });
@@ -531,10 +552,10 @@ class _RoomDirectoryState extends State<_RoomDirectory> {
   @override
   Widget build(BuildContext context) {
     final rooms = _rooms;
+    final wanted = _normalizeBuilding(_building);
     final visible = (rooms ?? const <Map<String, dynamic>>[])
         .where((r) =>
-            (_department.isEmpty || r['department'] == _department) &&
-            (_building.isEmpty || r['building'] == _building) &&
+            (_building.isEmpty || _normalizeBuilding('${r['building'] ?? ''}') == wanted) &&
             (_availability.isEmpty || r['status'] == _availability))
         .toList();
 
@@ -561,13 +582,10 @@ class _RoomDirectoryState extends State<_RoomDirectory> {
         const Text('View room details and choose a room to include in your reservation request.',
             style: TextStyle(color: C.muted, fontSize: 13)),
         const SizedBox(height: 12),
-        dropdown('Department', _department, [
-          const DropdownMenuItem(value: '', child: Text('All departments')),
-          for (final o in _departments) DropdownMenuItem(value: o['value']!, child: Text(o['label']!, overflow: TextOverflow.ellipsis)),
-        ], (v) => _department = v),
         dropdown('Building', _building, [
           const DropdownMenuItem(value: '', child: Text('All buildings')),
-          for (final o in _buildings) DropdownMenuItem(value: o['value']!, child: Text(o['label']!, overflow: TextOverflow.ellipsis)),
+          for (final o in _buildings)
+            DropdownMenuItem(value: o['value']!, child: Text(o['label']!, overflow: TextOverflow.ellipsis)),
         ], (v) => _building = v),
         dropdown('Availability', _availability, const [
           DropdownMenuItem(value: '', child: Text('All statuses')),
@@ -608,12 +626,21 @@ class _RoomDirectoryState extends State<_RoomDirectory> {
   Widget _roomCard(Map<String, dynamic> room) {
     final status = '${room['status'] ?? ''}';
     final colors = _statusColors(status);
-    final place = [room['building'], room['department']].where((e) => '${e ?? ''}'.isNotEmpty).join(' · ');
+    final name = '${room['name'] ?? ''}'.trim().isEmpty ? '${room['room_id'] ?? ''}' : '${room['name']}';
+    final place = [room['building'], room['floor']].where((e) => '${e ?? ''}'.isNotEmpty).join(' · ');
+    final upcoming = ((room['upcoming_reservations'] as List?) ?? const [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
     final details = <MapEntry<String, String>>[
       if ('${room['room_type'] ?? ''}'.isNotEmpty) MapEntry('Type', '${room['room_type']}'),
+      if ('${room['floor'] ?? ''}'.isNotEmpty) MapEntry('Floor', '${room['floor']}'),
       if ('${room['capacity'] ?? ''}'.isNotEmpty) MapEntry('Capacity', '${room['capacity']}'),
       if ('${room['equipment'] ?? ''}'.isNotEmpty) MapEntry('Equipment', '${room['equipment']}'),
       if (status.isNotEmpty) MapEntry('Availability', status),
+      if (status == 'Available') ...[
+        MapEntry('Days available', '${room['available_days'] ?? ''}'.isEmpty ? 'Schedule not set' : '${room['available_days']}'),
+        MapEntry('Available time', '${room['available_time'] ?? ''}'.isEmpty ? 'Schedule not set' : '${room['available_time']}'),
+      ],
     ];
     return Container(
       padding: const EdgeInsets.all(12),
@@ -625,11 +652,7 @@ class _RoomDirectoryState extends State<_RoomDirectory> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${(room['name'] ?? '').toString().isEmpty ? room['room_id'] : room['name']}',
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: C.blueDeep)),
-              Text('${room['room_id'] ?? ''}', style: const TextStyle(color: C.muted, fontSize: 12.5)),
-            ]),
+            child: Text(name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: C.blueDeep)),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -640,6 +663,25 @@ class _RoomDirectoryState extends State<_RoomDirectory> {
         ]),
         const SizedBox(height: 4),
         Text(place.isEmpty ? 'Location not listed' : place, style: const TextStyle(fontSize: 13.5)),
+        for (final u in upcoming)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: u['status'] == 'Approved' ? const Color(0xFFFBE0E2) : const Color(0xFFEDF3F8),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '${u['status'] == 'Approved' ? 'Already reserved' : 'Reservation pending'}'
+                ' · ${u['date']} · ${u['start_time']}–${u['end_time']}',
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: u['status'] == 'Approved' ? C.error : const Color(0xFF3C5D78)),
+              ),
+            ),
+          ),
         if (details.isNotEmpty)
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),

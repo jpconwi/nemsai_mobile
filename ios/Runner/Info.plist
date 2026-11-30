@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>NEMSAI</string>
+	<string>Nemsai Mobile</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -15,7 +15,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>NEMSAI</string>
+	<string>nemsai_mobile</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -27,11 +27,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>NEMSAI uses the camera to scan school IDs and COR documents, capture a face-framed selfie, and attach photos to campus reports.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>NEMSAI uses your microphone to turn dictated report descriptions into editable text.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>NEMSAI uses speech recognition to turn dictated report descriptions into editable text.</string>
+	<string>NEMSAI uses the camera to scan school IDs and COR documents, and to attach photos to campus reports.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>NEMSAI lets you choose photos of documents and campus issues to upload.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
