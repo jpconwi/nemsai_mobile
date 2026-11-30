@@ -25,6 +25,12 @@ workflows:
         script: |
           flutter config --enable-swift-package-manager
           flutter pub get
+      - name: Set iOS 15.5 target and bundle ID
+        script: |
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/IPHONEOS_DEPLOYMENT_TARGET = 15.5;/g' ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = com.example.nemsaiMobile;/PRODUCT_BUNDLE_IDENTIFIER = ph.edu.nemsu.nemsai;/' ios/Runner.xcodeproj/project.pbxproj
+          flutter build ios --config-only --no-codesign   # generates ios/Podfile
+          sed -i '' -E "s/^#? *platform :ios.*/platform :ios, '15.5'/" ios/Podfile
       - name: Build unsigned iOS IPA
         script: |
           flutter build ipa --release --no-codesign \
